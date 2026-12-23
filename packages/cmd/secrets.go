@@ -173,7 +173,9 @@ func secretWriteError(err error, mode util.SecretWriteMode, scope errorScope) er
 		if conflict.Mode == util.SecretWriteCreateOnly {
 			return errSecretExists(conflict.Keys, scope)
 		}
-		return errSecretNotFound(conflict.Keys, scope)
+		notFound := errSecretNotFound(conflict.Keys, scope)
+		notFound.Message += " Nothing was written."
+		return notFound
 	}
 	var repeated *util.SecretWriteRepeated
 	if errors.As(err, &repeated) {
@@ -567,20 +569,21 @@ func getSecretsByNames(cmd *cobra.Command, args []string) {
 	}
 
 	requestedSecrets := []models.SingleEnvironmentVariable{}
+	missing := []string{}
 
 	secretsMap := getSecretsByKeys(secrets)
 
 	for _, secretKeyFromArg := range args {
 		if value, ok := secretsMap[secretKeyFromArg]; ok {
 			requestedSecrets = append(requestedSecrets, value)
+		} else if plainOutput {
+			missing = append(missing, secretKeyFromArg)
 		} else {
-			if !plainOutput {
-				requestedSecrets = append(requestedSecrets, models.SingleEnvironmentVariable{
-					Key:   secretKeyFromArg,
-					Type:  "*not found*",
-					Value: "*not found*",
-				})
-			}
+			requestedSecrets = append(requestedSecrets, models.SingleEnvironmentVariable{
+				Key:   secretKeyFromArg,
+				Type:  "*not found*",
+				Value: "*not found*",
+			})
 		}
 	}
 
@@ -616,6 +619,17 @@ func getSecretsByNames(cmd *cobra.Command, args []string) {
 	}
 
 	Telemetry.CaptureEvent("cli-command:secrets get", posthog.NewProperties().Set("secretCount", len(secrets)).Set("version", util.CLI_VERSION))
+
+	// Plain output has no row that could say "*not found*", so a script would go on with an empty value.
+	if len(missing) > 0 {
+		notFound := errSecretNotFound(missing, errorScope{ProjectID: projectId, Environment: environmentName, SecretPath: secretsPath})
+		if tagSlugs != "" {
+			// The secret can exist without these tags, so creating it could fail.
+			notFound.Message = strings.TrimSuffix(notFound.Message, ".") + " with the tags from --tags."
+			notFound.Next = nil
+		}
+		exitWithInstanceError(cmd, secretsManagerPrefix, notFound)
+	}
 }
 
 func generateExampleEnv(cmd *cobra.Command, args []string) {

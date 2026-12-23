@@ -232,6 +232,20 @@ func TestSecretWriteFileProblemsAreStructured(t *testing.T) {
 	}
 }
 
+// --plain has no row for a missing secret, so without an error a script would go on with an empty value.
+func TestPlainGetFailsOnAMissingSecret(t *testing.T) {
+	(&fakeServiceTokenAPI{}).serve(t)
+	for name, build := range map[string]func() *cobra.Command{"top-level": buildSecretsCmd, "secrets-manager": buildNamespacedSecretsCmd} {
+		for _, flag := range []string{"--plain", "--raw-value"} {
+			stderr, stdout, exited := runUnderSecretsManager(t, build,
+				"secrets", "get", "EXISTING", "MISSING", flag, "--env", "dev", "--projectId", tokenProjectID)
+			if !exited || stdout != "same\n" || !strings.Contains(stderr, `Secret "MISSING" doesn't exist.`) || strings.Contains(stderr, "EXISTING") {
+				t.Errorf("%s secrets get %s: exited=%v stdout=%q stderr=%q", name, flag, exited, stdout, stderr)
+			}
+		}
+	}
+}
+
 // --plain prints only values, one per line, for the secrets-manager listing as it does for names. The
 // top-level `infisical secrets --plain` keeps its NAME=value lines.
 func TestPlainListingPrintsValues(t *testing.T) {

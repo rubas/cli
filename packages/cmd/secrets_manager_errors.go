@@ -340,7 +340,7 @@ func errSecretNotFound(names []string, scope errorScope) *util.CLIError {
 	case len(names) > 1:
 		message = fmt.Sprintf("Secrets %s don't exist.", listOf(names))
 	}
-	return &util.CLIError{Code: errCodeSecretNotFound, Message: message + " Nothing was written.",
+	return &util.CLIError{Code: errCodeSecretNotFound, Message: message,
 		Next: []util.NextStep{{Purpose: "To create it",
 			Command: secretsManagerPrefix + " secrets create " + firstSecretName(names) + "=<value>" + scope.secretScopeFlags()}}}
 }
